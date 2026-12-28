@@ -1,0 +1,21 @@
+# Firmware binaries and dumps — never commit
+*.ufw
+*.bin
+*.img
+*.dump
+*.rom
+*.fw
+
+# Local secrets / logs / personal data
+*.log
+*.key
+*.pem
+.env
+/backups/
+/dumps/
+/session-*
+
+# Python
+__pycache__/
+*.pyc
+.venv/
