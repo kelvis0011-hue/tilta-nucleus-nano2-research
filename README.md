@@ -30,19 +30,26 @@
 ├── NOTICE_AND_LEGAL.md             # юридические оговорки, что не входит, третьи стороны
 ├── LICENSE                         # MIT для кода; тексты/доки — CC BY 4.0 (см. NOTICE)
 ├── docs/
+│   ├── reverse_engineering_guide.md # как расшифровали .ufw и разбирали код
+│   ├── firmware_loading_methods.md  # Wi-Fi OTA, USB-меню, UBOOT/USB_KEY, восстановление
 │   ├── ota_format.md               # формат .ufw и внутренние CRC
 │   ├── sony_ble_rec.md             # BLE-протокол Sony для REC
 │   ├── incident_and_recovery.md    # инцидент v9, U14, USB_KEY
 │   ├── audit_lessons.md            # что показала критическая ревизия
 │   ├── localization_plan.md        # план русского языка
 │   ├── multibrand_rec_plan.md      # план REC для других камер
-│   └── safety_algorithm.md         # алгоритм безопасного выпуска
+│   ├── safety_algorithm.md         # алгоритм безопасного выпуска
+│   ├── research/                   # глубокие технические заметки (OTA, REC, BLE,
+│   │                               #   рычаг зума, камеры, PC-link, шрифты, RU)
+│   ├── audits/                     # 7 отчётов независимой ревизии
+│   ├── recovery/                   # USB_KEY и сервисный режим при старте
+│   └── releases/v2/                # риски, откат, статический аудит и тесты v2
 └── src/
-    ├── tools/ufw_tool.py
-    ├── ble/sony_ble_fw.c
-    ├── pc_link/pc_link_udp.c
-    ├── patches/apply_*.py
-    └── recovery/pi_usbkey.py, check_dump.py, usbkey_protocol.md, usbkey_test_plan.md
+    ├── tools/ufw_tool.py, ufw_keystream_gen.py, disasm_tools.py
+    ├── ble/sony_ble_fw.c, sony_ble.c, build_fw.py, *.ld
+    ├── pc_link/pc_link_udp.c, pc_link_fw.c, build_pc_fw.py, pc_udp_client.py
+    ├── patches/apply_sony_patch.py, apply_v8.py, apply_v9.py
+    └── recovery/pi_usbkey.py, pico_usb_key.py, check_dump.py, usbkey_protocol.md, usbkey_test_plan.md
 ```
 
 ## Быстрый старт (только со своим файлом прошивки)
