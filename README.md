@@ -21,6 +21,7 @@ Unofficial research project: reverse engineering of **Tilta Nucleus II Hand Whee
 - Bluetooth auto-start branch closed.
 - v3 (Russian UI) in development, no installation until checks and review pass.
 - Other camera brands support and USB_KEY kit — in planning/research.
+- **260410 port (new):** offline research in progress. Dispatcher/handle/key-path anchors mapped, but **not safe to flash** (callback/worker sync, loader acceptance, camera ACK, and recovery proof still open). See [docs/research/260410_port_update.md](docs/research/260410_port_update.md) and [docs/research/260410_technical_notes.md](docs/research/260410_technical_notes.md).
 
 ## Repository structure
 
