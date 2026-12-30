@@ -1,86 +1,86 @@
-# Как мы разбирали пульт Tilta Nucleus Nano II, чуть не превратили его в кирпич — и что из этого вышло
+# How We Reverse-Engineered the Tilta Nucleus Nano II Wheel, Almost Bricked It, and Built a Safer Process
 
-**Или история о том, как реверс-инжиниринг, BLE, немного самоуверенности и очень полезный аудит привели к рабочему пульту и безопасному процессу разработки.**
+**A story about reverse engineering, BLE, a bit of overconfidence, and a very useful audit that led to a working wheel and a safer development process.**
 
-> Неофициальное исследование. Никаких прошивок, извлечённых ресурсов или фирменных бинарников в репозитории нет — только наш код, методики и выводы. Все товарные знаки принадлежат владельцам.
+> Unofficial research. No firmware images, extracted resources, or proprietary binaries are included in the repository — only our code, methods, and findings. All trademarks belong to their owners.
 
-## Зачем это всё
+## Why this started
 
-У нас был Tilta Nucleus II Hand Wheel-M — навороченный пульт с экраном, энкодером, рычагом и кучей функций. Хотелось простого: чтобы кнопка REC управляла записью на Sony ZV-E1, а в идеале — ещё цифровой зум, связь с ПК, русский интерфейс и поддержка других камер.
+We had a Tilta Nucleus II Hand Wheel-M — a capable wheel with screen, encoder, rocker, and many functions. The goal was simple: make the REC button control recording on a Sony ZV-E1, and ideally add digital zoom, PC connectivity, Russian UI, and support for other cameras.
 
-Оригинальная прошивка уже умеет часть этого, но не всё и не так удобно. Под рукой был файл обновления `update-ota-2.2.12.ufw`, Python и много свободного времени.
+The original firmware already does part of this, but not in the way we wanted. We had an update file `update-ota-2.2.12.ufw`, Python, and plenty of free time.
 
-## Что внутри
+## What's inside
 
-Пульт построен на **JieLi AC79NN / WL82** (в маркировке — `SINO6008`). Рядом на плате — CH32V203, TLSR8251 (Telink BLE) и другие компоненты. Внутри флеш-памяти лежит образ `app_core`, упакованный в контейнер `.ufw`.
+The wheel is based on **JieLi AC79NN / WL82** (marked as `SINO6008` in our board inspection). Nearby on the board there are CH32V203, TLSR8251 (Telink BLE), and other components. Flash contains an `app_core` image packed in a `.ufw` container.
 
-Разбор `.ufw` оказался приятным: две 32-байтные записи TOC (`update_data` и `app_core`), CRC16-XMODEM для заголовка и содержимого, XOR-маска тела с периодом 256 КБ. Внутри расшифрованного `app_core` — собственная таблица областей (`app_area_head`, `app.bin`, `cfg_tool.bin`, `ui_res`, служебные VM/PRCT/BTIF), и всё это прошито CRC16 так, что можно проверять целостность до и после изменений.
+The `.ufw` format turned out to be pleasant to work with: two 32-byte TOC entries (`update_data` and `app_core`), CRC16-XMODEM for header/content, and XOR body mask with a 256 KB period. Inside decrypted `app_core` there is its own region table (`app_area_head`, `app.bin`, `cfg_tool.bin`, `ui_res`, service VM/PRCT/BTIF areas), all protected by CRC16 so integrity can be checked before and after changes.
 
-Мы написали `ufw_tool.py`: `info`, `unpack`, `pack`, `verify-inner`. Это дало возможность собирать модифицированные образы и проверять каждый шаг.
+We wrote `ufw_tool.py`: `info`, `unpack`, `pack`, `verify-inner`. This made it possible to build modified images and verify each step.
 
-## Sony BLE: REC, который работает даже при выключенном Bluetooth
+## Sony BLE: REC works even when wheel Bluetooth menu is off
 
-У Sony ZV-E1 нашёлся GATT-сервис `8000ff00` с характеристикой `ff01` для команд и `ff02` для уведомлений. Запись с кнопки REC — это команды `01 0f` / `01 0e` (toggle), а статус приходит в `ff02`.
+On Sony ZV-E1 we found GATT service `8000ff00` with command characteristic `ff01` and notify characteristic `ff02`. REC is triggered by `01 0f` / `01 0e` (toggle), and status comes in `ff02`.
 
-Самое интересное открытие: **запись работает даже тогда, когда Bluetooth в меню пульта выключен**. Кнопка REC в v2 при этом не просто шлёт команду при подключённом стеке — она запускает нужный путь BLE-клиента внутри обработчика прерывания. Это выглядит странно с точки зрения хорошего тона Embedded-разработки, но работает. Поэтому мы приняли железное правило: **этот путь — золотой эталон, его не трогаем**.
+The most interesting finding: **recording works even when Bluetooth is turned off in the wheel menu**. In v2, the REC button does not just send a command when a stack is already connected — it triggers the required BLE client path from the key handling flow. That is not “clean embedded design”, but it works. So we adopted a hard rule: **this path is the golden baseline and must not be touched**.
 
-## Как мы наступили на все грабли сразу
+## How we stepped on every rake
 
-Первые версии патчей делались оптимистично: добавили автозапуск Bluetooth, полезли в рычаг зума, попробовали диагностику, сетевой мост, кучу NOP-патчей и хуков. Казалось, что «главное — чтобы работало».
+Early patch versions were optimistic: add Bluetooth auto-start, poke the zoom lever, add diagnostics, a network bridge, lots of NOP patches and hooks. It felt like “the main thing is to make it work”.
 
-Реальность быстро всё расставила:
+Reality corrected that quickly:
 
-- зум не работал, потому что мы слали камере **команды фокуса** (`02 6a–02 6d`) вместо зума (`02 44–02 47`);
-- двойной клик перезагружал пульт: диагностика из ISR вызывала `os_task_create` и `os_time_dly` — в прерывании это недопустимо;
-- v5 сломала OTA: наш хук в задаче обновления и сетевая задача роняли пульт при попытке обновления;
-- v9 убрала ожидание готовности сети (`NET_STATE == 5`) в `pc_link` и начала дёргать `lwip_socket` каждые 500 мс сразу после старта задачи — классическая гонка с инициализацией TCP/IP.
+- zoom did not work because we sent **focus commands** (`02 6a–02 6d`) instead of zoom (`02 44–02 47`);
+- double click rebooted the wheel: ISR diagnostics called `os_task_create` and `os_time_dly` — forbidden in interrupt context;
+- v5 broke OTA: our hook in update task and network task crashed the wheel during update;
+- v9 removed network-ready wait (`NET_STATE == 5`) in `pc_link` and started calling `lwip_socket` every 500 ms right after task start — a classic race with TCP/IP initialization.
 
-## Инцидент
+## The incident
 
-Роутер отдавал по Wi‑Fi прошивку v9. Пульт скачал её полностью, написал, что обновление успешно, и попросил перезагрузку. После перезагрузки — чёрный экран, синяя лампочка, четыре вибрации и выключение. Пульт перестал грузиться.
+The router served v9 over Wi‑Fi. The wheel downloaded it fully, reported success, asked for reboot — and then boot-looped: black screen, blue LED, four vibrations, power off.
 
-Дальше была целая детективная история. Сначала мы были уверены, что вот-вот восстановим всё через замыкание флеш-памяти. Даже нашли на плате чип `U14` с маркировкой `AEKF` и сделали схему… а потом проверили маркировку: `AEKF` — это **Maxim MAX3051 CAN-трансивер**, а рядом стоит резистор `121` = 120 Ом, терминатор CAN. Хорошо, что вовремя переспросили и остановились.
+Then came a detective story. At first we thought we would recover it by shorting flash pins. We even found chip `U14` marked `AEKF` and made a schematic... then verified the marking: `AEKF` is a **Maxim MAX3051 CAN transceiver**, and nearby resistor `121` = 120 Ohm is a CAN terminator. Good thing we double-checked and stopped.
 
-Оказалось, что у WL82 бывают **SiP-версии со встроенной флеш-памятью**, а внешнего 8-ножечного SPI-NOR на плате нет. Зато есть официальный сервисный режим **USB_KEY**: специальная последовательность битов по линиям D+/D− в момент сброса, после которой чип показывает `WL82 UBOOT1.00`. Мы собрали протокол, нашли открытые реализации для Raspberry Pi и RP2040 и написали свой прототип на Python. Работает ли это на конкретном пульте — ещё предстоит проверить, но самостоятельный USB_KEY — куда более надёжная страховка, чем «замкнуть вот эти две ножки».
+It turned out WL82 can come in **SiP variants with internal flash**, and there was no external 8-pin SPI-NOR on this board. But there is an official service mode **USB_KEY**: a special bit sequence on D+/D− during reset, after which the chip exposes `WL82 UBOOT1.00`. We collected the protocol, found open implementations for Raspberry Pi and RP2040, and wrote our own Python prototype. Whether it works on this exact wheel still needs to be verified, but a self-made USB_KEY is a much better safety net than “short these two pins”.
 
-Пульт в итоге удалось вернуть в строй (помог Codex), после чего мы установили через USB-меню проверенную v2. Она работает: запись с кнопки REC запускается и останавливается, пульт полностью функционален.
+The wheel was eventually recovered (thanks to Codex), then we installed verified v2 via USB menu. It works: REC button starts/stops recording, wheel is fully functional.
 
-## Главный вывод: не прошивка, а процесс
+## Main lesson: not the patch, but the process
 
-Инцидент заставил нас остановиться и посмотреть на проект трезво. Запустили **критическую ревизию** четырёх направлений:
+The incident forced us to stop and look at the project soberly. We ran a **critical audit** across four directions:
 
-1. **Код и патчи v1–v9** — все хуки, адреса, ABI, стеки, контекст исполнения, логика инициализации.
-2. **Документация** — сверка каждого утверждения с кодом и фактами (нашлось немало противоречий, в т.ч. ошибочный вывод «USB-меню только для slave»).
-3. **План восстановления** — разбор ошибок с U14, USB_KEY, формат образов, порядок «дамп → проверка → запись».
-4. **История версий** — что реально проверялось на устройстве, а что было гипотезой.
+1. **Code and patches v1–v9** — all hooks, addresses, ABI, stacks, execution context, init logic.
+2. **Documentation** — every claim checked against code/facts (many contradictions found, including wrong conclusion “USB menu is only for slave”).
+3. **Recovery plan** — U14 mistakes, USB_KEY, image format, “dump -> verify -> write” order.
+4. **Version history** — what was actually tested on device vs hypothesis.
 
-Итогом стал алгоритм безопасного выпуска:
+The result was a safe release algorithm:
 
-- база — только проверенная v2; **одна версия — одна функция**;
-- код REC и всё, что уже работает, не трогаем без крайней необходимости;
-- статический аудит: проверка исходных байтов, границ функций, ABI, стека, запрет `printf`/BLE/сети/`os_time_dly`/`os_task_create` в ISR и до готовности подсистем;
-- независимое ревью (автор не одобряет свой релиз);
-- артефакты `releases/vN` с SHA-256, diff-whitelist, рисками, тест-планом и планом отката;
-- установка кандидатов — через проверенное USB-меню, Wi‑Fi OTA — только для финальной проверенной версии;
-- любой сбой — STOP, откат, разбор причин.
+- baseline is only verified v2; **one version = one feature**;
+- REC code and everything already working is not touched without strong reason;
+- static audit: original bytes checks, function boundaries, ABI, stack, forbid `printf`/BLE/network/`os_time_dly`/`os_task_create` in ISR and before subsystem readiness;
+- independent review (author does not approve own release);
+- `releases/vN` artifacts with SHA-256, diff-whitelist, risks, test plan, rollback plan;
+- install candidates through verified USB menu; Wi‑Fi OTA only for final verified version;
+- any failure = STOP, rollback, root-cause analysis.
 
-## Что дальше
+## What’s next
 
-Сейчас пульт на стабильной v2, и мы работаем над двумя большими направлениями — каждое отдельными шагами, без «пакетов» изменений:
+The wheel is now on stable v2, and we are working on two big directions — each in separate steps, without “feature bundles”:
 
-- **Русский язык**: китайский слот заменяется русским (`ENGLISH / РУССКИЙ`), шрифты и строки — с проверкой кириллицы и длины текста, без изменения REC-пути.
-- **REC на других камерах**: один профиль камеры за раз, начиная с Canon EOS Remote (BR-E1) и Nikon; затем GoPro, Insta360, Fujifilm, Sony generic. Сложные pairing-схемы — в последнюю очередь.
-- **Восстановление**: набор USB_KEY для Raspberry Pi/Pico и идея счётчика неудачных загрузок как дополнительной страховки.
+- **Russian UI**: replace Chinese slot with Russian (`ENGLISH / РУССКИЙ`), fonts/strings with Cyrillic and length checks, without touching REC path.
+- **REC for other cameras**: one camera profile at a time, starting with Canon EOS Remote (BR-E1) and Nikon; then GoPro, Insta360, Fujifilm, Sony generic. Complex pairing schemes last.
+- **Recovery**: Raspberry Pi/Pico USB_KEY kit and an idea of failed-boot counter as extra safety.
 
-Мы не обещаем «волшебную прошивку». Зато теперь каждое изменение проходит проверяемый путь, а в случае ошибки всегда есть план отката.
+We do not promise a “magic firmware”. But now every change goes through a verifiable path, and there is always a rollback plan.
 
-## Ссылки
+## Links
 
-- Формат `.ufw` и CRC — `docs/ota_format.md`
-- BLE-протокол Sony — `docs/sony_ble_rec.md`
-- Инцидент и восстановление — `docs/incident_and_recovery.md`
-- Уроки аудита — `docs/audit_lessons.md`
-- Алгоритм безопасности — `docs/safety_algorithm.md`
-- Код — `src/`
+- `.ufw` format and CRC — `docs/ota_format.md`
+- Sony BLE protocol — `docs/sony_ble_rec.md`
+- Incident and recovery — `docs/incident_and_recovery.md`
+- Audit lessons — `docs/audit_lessons.md`
+- Safety algorithm — `docs/safety_algorithm.md`
+- Code — `src/`
 
-*Если у вас есть опыт с JieLi AC79NN, USB_KEY или протоколами BLE-камер — добро пожаловать в issues/discussions.*
+*If you have experience with JieLi AC79NN, USB_KEY, or BLE camera protocols — welcome to issues/discussions.*
