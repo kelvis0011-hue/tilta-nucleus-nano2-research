@@ -64,15 +64,50 @@ The result was a safe release algorithm:
 - install candidates through verified USB menu; Wi‑Fi OTA only for final verified version;
 - any failure = STOP, rollback, root-cause analysis.
 
-## What’s next
+## The 260410 port: a second, harder lesson
 
-The wheel is now on stable v2, and we are working on two big directions — each in separate steps, without “feature bundles”:
+After stabilizing v2, we tried to port the Sony REC feature to the newer **260410** firmware. It looked like 'the same protocol on a newer build', but it became a much harder reverse-engineering problem:
 
-- **Russian UI**: replace Chinese slot with Russian (`ENGLISH / РУССКИЙ`), fonts/strings with Cyrillic and length checks, without touching REC path.
-- **REC for other cameras**: one camera profile at a time, starting with Canon EOS Remote (BR-E1) and Nikon; then GoPro, Insta360, Fujifilm, Sony generic. Complex pairing schemes last.
-- **Recovery**: Raspberry Pi/Pico USB_KEY kit and an idea of failed-boot counter as extra safety.
+- the package layout, dispatcher addresses, RAM/heap placement and BLE identity tables differ from 2.2.12;
+- we built an isolated candidate set (r17) and proved that its packaging is byte-reproducible: 21 patches, exactly 218 changed bytes before insertion (208 patches + 10 CRC bytes), CRC-16/XMODEM, exact round-trip, zero undeclared changes;
+- but a **CRC-valid container is not the same as a loadable or safe firmware**: loader/updater acceptance, XIP execution of inserted code, recovery and runtime behaviour on 260410 remained unproven;
+- an independent audit with several parallel reviewers corrected earlier mistakes and showed that many 'it should work' claims were host-model results, not MCU evidence.
 
-We do not promise a “magic firmware”. But now every change goes through a verifiable path, and there is always a rollback plan.
+The final 260410 audit captured nine blocker groups: loader/XIP acceptance; full flash dump, capacity and recovery; callback/task contexts and serialization; lock-order/races/reconnect; real BLE/ATT traces and camera-side REC confirmation; v2 behaviour parity (including Bluetooth-off mode); full RAM/stack/heap proof; gaps in the verification tools and manifests; and missing handoff documentation.
+
+One especially useful correction: a checksum tool that looked 'green' accepted 22 classes of forged/invalid containers. Hardened verifier copies were prepared and tested in isolation (valid original and candidate images accepted, forged inputs rejected), but the project was closed before integrating them into the published tools.
+
+## What worked: PC as a BLE camera emulator
+
+The most practical result of the 260410 investigation was a safe **PC-side BLE camera emulator**. A Python + Windows GATT server exposed the Sony ZV-E1-style service (FF00, write FF01, notify FF02) and advertised under the camera name the wheel expects (ZV-E1). A real wheel connected to it and exchanged commands:
+
+- wheel -> PC: REC press/release (01 0f / 01 0e);
+- PC -> wheel: recording state (02 d5 20 / 02 d5 00).
+
+We also checked the wheel's own peripheral service (FFE0/FFE1): it connects reliably, but it exposes only static/placeholder device information and is silent during button/rocker actions — it is not a telemetry or ACK channel. This confirmed that Bluetooth can be used to study the camera-facing protocol safely, but **not** to extract firmware, dumps, keys, or the bootloader.
+
+## UART: what it can and cannot give
+
+We also mapped the UART surface offline:
+
+- UART0 and UART2 are protocol channels (camera/DC client and hand-wheel sub-board), not an interactive shell or a dump port;
+- UART1 on 260410 is mapped to USB D+/D- pins and must not be treated as a normal UART header;
+- no interactive shell, AT console, or memory-read command was found; passive listening would only show protocol frames, and the physical test points still require board-level verification.
+
+So UART is useful for observing a link with appropriate hardware access, but it is not a 'free dump' path.
+
+## Project status: closed
+
+We are stopping active development here. The wheel remains on the previously verified **v2** baseline; **no 260410 candidate was installed** in this project run, and all 260410 artifacts remain **OFFLINE ONLY / NOT READY / NOT SAFE TO FLASH**.
+
+This repository is now an archive of methods, experiments, audits and lessons learned. The safest practical takeaways are:
+
+- keep the verified v2 baseline; do not bundle features or push unproven ports;
+- distinguish container integrity, host-model tests and real device proof;
+- require a full dump and a tested recovery path before any risky flash attempt;
+- treat CRC-valid firmware and safe-to-flash firmware as different states.
+
+No firmware images, dumps, keys, or proprietary resources are published here — only our code, methods, audit notes and findings.
 
 ## Links
 
