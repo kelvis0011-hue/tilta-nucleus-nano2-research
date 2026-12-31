@@ -1,8 +1,8 @@
-# Tilta Nucleus Nano II (Hand Wheel-M, 260410) — research update (2026-12-30)
+# Tilta Nucleus Nano II (Hand Wheel-M, 260410) — research update (2026-12-31, closed)
 
 This note is a **publish-safe** summary of offline reverse-engineering findings for porting the Sony ZV-E1 BLE REC patch from the older 2.2.12-based work to firmware **260410**.
 
-**Status:** research only. **No safe/installable 260410 firmware is released here.** No device was flashed as part of this update.
+**Status:** research only / project closed. **No safe/installable 260410 firmware is released here.** No device was flashed as part of this update; active development stopped after the final audit.
 
 ## Safety / legal scope
 
@@ -59,6 +59,20 @@ This note is a **publish-safe** summary of offline reverse-engineering findings 
 5. **Physical key identity**: slot0 mapping is strong, but “KEY1-REC” physical label not directly proven.
 6. **Recovery readiness**: full flash dump and no-menu UBOOT/USB_KEY recovery path were not physically validated in this project run.
 
+
+## Final audit update (2026-12-31)
+
+- Isolated candidate set r17 was verified as byte-reproducible packaging (21 patches, 218 pre-insert changed bytes = 208 patches + 10 CRC bytes, CRC-16/XMODEM, exact round-trip) — but this proves container integrity only, **not** loader acceptance or runtime safety.
+- An independent audit was run with multiple parallel reviewers and corrected earlier claims. Key conclusions:
+  - **Loader/XIP**: 260410 loader/updater acceptance, partition/anti-rollback rules and executable XIP mapping of inserted code remain unproven.
+  - **Dump/recovery**: no full flash dump, confirmed JEDEC/capacity, bootloader dump, or physically validated USB_KEY/UBOOT recovery path; USB_KEY tool prototypes had defects and were not validated on hardware.
+  - **Runtime contexts**: static tracing narrowed btstack and key-hook/timer contexts, but full teardown, worker/lifecycle, ABI/stack and ISR-safe serialization are not proven; lock-order/race/reconnect gaps remain.
+  - **BLE protocol**: handle values 45/42/43 match Windows GATT value handles (Bleak printed declaration handles 41/44, not an off-by-one). The wheel matches cameras by **name** ZV-E1 (BY_NAME, mode bit 2), not by manufacturer tag. Local ATT acceptance is not a camera ACK; stale ATT completions, late/repeated FF02, missing ACK timeout and DOWN/UP disconnect ambiguity remain open.
+  - **Behaviour parity**: the candidate does not preserve the v2 Bluetooth-off/pending/scan path; behaviour with wheel Bluetooth menu off is unproven on 260410.
+  - **Verifier defects**: the original checksum tool accepted 22 classes of forged/invalid containers and had manifest gaps; hardened copies were prepared and tested in isolation but the project closed before integrating them.
+- **Safety-positive side result:** a PC-side BLE camera emulator (Sony ZV-E1-style GATT FF00/FF01/FF02) was tested with a real wheel: the wheel connects and exchanges REC commands (01 0f / 01 0e -> 02 d5 20 / 02 d5 00). The wheel's own FFE0/FFE1 peripheral was read-only tested and is silent during button/rocker actions; it is not a telemetry or ACK channel.
+- UART offline analysis: UART0/UART2 are protocol channels (camera/DC client and hand-wheel sub-board), not interactive shell/dump ports; UART1 on 260410 maps to USB D+/D- and must not be used as a UART header. No memory-read command was found; passive listening requires verified board test points.
+- **Overall verdict:** OFFLINE ONLY / NOT READY / NOT SAFE TO FLASH. No 260410 candidate was installed; project archived/closed.
 
 ## More detail
 
