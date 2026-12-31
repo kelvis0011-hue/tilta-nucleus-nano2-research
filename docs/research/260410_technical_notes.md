@@ -3,7 +3,9 @@
 **Scope:** offline static reverse-engineering notes for Tilta Nucleus Nano II Hand Wheel-M firmware **260410** (JieLi AC79NN/WL82 family), for Sony ZV-E1 REC-over-BLE patch research.
 
 **Not included:** proprietary firmware binaries/dumps, `.ufw` images, SDK binaries, keys, MAC addresses, personal data, local paths.  
-**Status:** NOT SAFE TO FLASH.
+**Status:** OFFLINE ONLY / NOT READY / NOT SAFE TO FLASH. Final audit date: 2026-12-31; project closed/archived. No 260410 candidate was installed.
+
+> **Final corrections (2026-12-31):** handle values FF02=42, CCCD=43, FF01=45 match real Windows GATT value handles (declaration handles 41/44 are not an off-by-one); camera matching in the v2 path is by name ZV-E1 (BY_NAME, mode bit 2), not BY_TAG. See 260410_port_update.md for the final audit summary (loader/XIP, dump/recovery, runtime contexts/locking, BLE confirmation and behaviour-parity blockers).
 
 ---
 
