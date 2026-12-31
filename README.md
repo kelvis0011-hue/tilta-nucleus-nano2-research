@@ -15,13 +15,14 @@ Unofficial research project: reverse engineering of **Tilta Nucleus II Hand Whee
 - **Safe process**: [docs/safety_algorithm.md](docs/safety_algorithm.md) — review rules, static checks, independent review, and installation only through a verified USB path.
 - **Plans**: Russian UI localization (replace Chinese slot, without changing REC path) and REC support for other camera brands.
 
-## Status (December 2026)
+## Status (December 2026) — closed / archived
 
-- Device recovered and running on **v2** (stable baseline: REC button works, including when wheel Bluetooth is off).
-- Bluetooth auto-start branch closed.
-- v3 (Russian UI) in development, no installation until checks and review pass.
-- Other camera brands support and USB_KEY kit — in planning/research.
-- **260410 port (new):** offline research in progress. Dispatcher/handle/key-path anchors mapped, but **not safe to flash** (callback/worker sync, loader acceptance, camera ACK, and recovery proof still open). See [docs/research/260410_port_update.md](docs/research/260410_port_update.md) and [docs/research/260410_technical_notes.md](docs/research/260410_technical_notes.md).
+- Device remains on the verified **v2** baseline (REC button works, including when wheel Bluetooth is off).
+- **260410 port research is closed.** An isolated candidate set (packaging/CRC reproducible) and a deep independent audit were completed, but **no 260410 candidate was installed or released**. All 260410 artifacts are **OFFLINE ONLY / NOT READY / NOT SAFE TO FLASH** because loader/XIP acceptance, full flash dump/recovery, runtime contexts/locking, real BLE traces and v2 behaviour parity remain unproven.
+- Bluetooth research produced a working **PC-side BLE camera emulator** (Sony ZV-E1-style GATT FF00/FF01/FF02): a real wheel connects and exchanges REC commands; the wheel's own FFE0/FFE1 peripheral is silent/telemetry-free.
+- UART0/UART2 are protocol channels, not a console or dump port; UART1 on 260410 maps to USB D+/D− and must not be used as a UART header.
+- Russian UI, multi-brand REC, and USB_KEY kit remain ideas only; active development has stopped.
+- See [docs/research/260410_port_update.md](docs/research/260410_port_update.md) and [docs/research/260410_technical_notes.md](docs/research/260410_technical_notes.md) for the final 260410 notes.
 
 ## Repository structure
 
